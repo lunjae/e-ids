@@ -1,0 +1,75 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://eids.local/schemas/event.json",
+  "title": "E-IDS Event",
+  "description": "Event objekat iz docs/api.md §1 (POST /api/events, GET /api/events, WebSocket push).",
+  "type": "object",
+  "required": ["schema_version", "event_id", "status", "mac_valid", "raw_line"],
+  "additionalProperties": true,
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1,
+      "description": "Menja se samo uz dogovor; stari i novi klijenti koegzistiraju."
+    },
+    "event_id": {
+      "type": "string",
+      "pattern": "^evt_[A-Za-z0-9_]+$",
+      "examples": ["evt_000123"]
+    },
+    "device_uptime_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "millis() sa ESP32; NIJE pouzdano vreme, ne koristi se za sortiranje."
+    },
+    "source": {
+      "type": "string",
+      "default": "stm32"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["accept", "reject"]
+    },
+    "reason": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "enum": ["crc", "malformed", "replay", "unknown_id", "rate_limit", "auth"] }
+      ],
+      "description": "auth = MAC provera nije prošla (pokušaj zaobilaženja STM32)."
+    },
+    "mac_valid": {
+      "type": "boolean",
+      "description": "Rezultat MAC provere (ESP32, potvrđen i od Go backenda)."
+    },
+    "message": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "id":    { "type": "string", "pattern": "^[0-9A-Za-z]{1,8}$" },
+            "seq":   { "type": "integer", "minimum": 0 },
+            "type":  { "type": "string", "enum": ["DATA"] },
+            "value": { "type": "number" }
+          }
+        }
+      ]
+    },
+    "raw_line": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Originalna UART linija, uvek se čuva radi debagovanja."
+    },
+    "received_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Go backend vreme (RFC3339 UTC) — jedini pouzdani izvor vremena."
+    },
+    "layer": {
+      "type": "string",
+      "enum": ["none", "integrity", "sequence", "identity", "rate", "authenticity"],
+      "description": "Izvedeno polje (nije u api.md ugovoru); klijenti ga smeju ignorisati."
+    }
+  }
+}

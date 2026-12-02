@@ -1,0 +1,44 @@
+# STM32/CubeMX build
+firmware/stm32-detector/build/
+firmware/stm32-detector/Debug/
+*.o
+*.elf
+*.bin
+*.hex
+*.map
+
+# Arduino
+*.hex
+sketch_*/
+
+# Node/frontend
+frontend/node_modules/
+frontend/dist/
+
+# OS/editor
+.vscode/
+.DS_Store
+*.swp
+
+# Tajne i baze (NIKAD u git — vidi README.md §Tajne)
+secrets.h
+.env
+*.env
+!*.env.example
+backend/*.db
+backend/*.db-journal
+
+# SQLite WAL/SHM (prateći fajlovi baze kad je u WAL režimu)
+*.db-wal
+*.db-shm
+
+# Go binarni (ako se gradi u repou umesto u /tmp)
+eids-server
+backend/eids-server
+
+# Logovi (tunnel/dev skripte)
+*.log
+
+# Python bytecode
+__pycache__/
+*.pyc

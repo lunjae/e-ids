@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "E-IDS UART + API protokol",
+  "version": 1,
+  "description": "Izvor istine za formate poruka. Prozna dokumentacija: docs/protocol.md, docs/api.md.",
+
+  "crc16": {
+    "name": "CRC-16/CCITT-FALSE",
+    "poly": "0x1021",
+    "init": "0xFFFF",
+    "refin": false,
+    "refout": false,
+    "xorout": "0x0000",
+    "input": "deo linije pre \";CRC=\" (ASCII bajtovi)",
+    "output_format": "4 hex karaktera, velika slova",
+    "example": {
+      "input": "ID=01;SEQ=15;TYPE=DATA;VALUE=25.4",
+      "output": "81A7"
+    }
+  },
+
+  "hmac": {
+    "algorithm": "HMAC-SHA256",
+    "truncated_to_bytes": 4,
+    "output_format": "8 hex karaktera, velika slova, bez prefiksa",
+    "signed_input": "deo event linije pre \";MAC=\" (uključuje \"EVT=...\", \"REASON=...\" i \"MSG=...\")",
+    "key_location": [
+      "firmware/stm32-detector/Core/Inc/secrets.h (HMAC_KEY)",
+      "firmware/esp32-gateway/secrets.h (HMAC_KEY)",
+      "backend/.env (EIDS_HMAC_KEY)"
+    ],
+    "key_rule": "bajt-po-bajt identičan na sva tri mesta; nikad u git",
+    "example": {
+      "signed_input": "EVT=ACCEPT;MSG=ID=01;SEQ=15;TYPE=DATA;VALUE=25.4",
+      "output": "FE0D3208"
+    }
+  },
+
+  "uart_frames": {
+    "arduino_to_stm32": {
+      "line": "ID=<2cifre>;SEQ=<uint16>;TYPE=DATA;VALUE=<float 1dec>;CRC=<4hex>",
+      "terminator": "\n",
+      "example": "ID=01;SEQ=15;TYPE=DATA;VALUE=25.4;CRC=81A7"
+    },
+    "stm32_to_esp32": {
+      "line": "EVT=<ACCEPT|REJECT>[;REASON=<enum>][;MSG=<originalna poruka bez CRC dela>];MAC=<8hex>",
+      "terminator": "\n",
+      "examples": [
+        "EVT=ACCEPT;MSG=ID=01;SEQ=15;TYPE=DATA;VALUE=25.4;MAC=FE0D3208",
+        "EVT=REJECT;REASON=CRC;MSG=ID=01;SEQ=15;TYPE=DATA;VALUE=25.1;MAC=A025D63A",
+        "EVT=REJECT;REASON=MALFORMED;MAC=XXXXXXXX"
+      ],
+      "note": "REASON=CRC i REJECT sa MSG poljem su primeri; tačan MAC uvek računa tools/crc16_hmac_ref.py event"
+    },
+    "baud_rates": {
+      "arduino_tx__stm32_usart1": 115200,
+      "stm32_usart2__esp32_serial2": 115200,
+      "esp32_debug_serial": 115200
+    },
+    "pins": {
+      "arduino_tx": "pin 1 (hardware Serial)",
+      "stm32_rx": "PA10 (USART1_RX)",
+      "stm32_tx": "PA2 (USART2_TX)",
+      "esp32_rx": "GPIO32 (Serial2 RX)"
+    }
+  },
+
+  "enums": {
+    "status": ["accept", "reject"],
+    "reason": ["crc", "malformed", "replay", "unknown_id", "rate_limit", "auth"],
+    "reason_to_layer": {
+      "crc": "integrity",
+      "malformed": "integrity",
+      "replay": "sequence",
+      "unknown_id": "identity",
+      "rate_limit": "rate",
+      "auth": "authenticity"
+    }
+  },
+
+  "verification_order": [
+    "1) CRC (STM32)                -> reason=crc",
+    "2) format linije (STM32)      -> reason=malformed",
+    "3) ID (STM32)                 -> reason=unknown_id",
+    "4) SEQ po ID-u (STM32)        -> reason=replay",
+    "5) rate limit (STM32)         -> reason=rate_limit",
+    "6) MAC (ESP32)                -> reason=auth, brojač spoofed",
+    "7) SEQ po ID-u (ESP32)        -> reason=replay (NE auth)",
+    "8) HMAC ponovo (Go backend)   -> nezavisna druga provera, ista pravila kao 6)"
+  ],
+
+  "test_vectors": [
+    {
+      "kind": "crc16",
+      "input": "ID=01;SEQ=15;TYPE=DATA;VALUE=25.4",
+      "output": "81A7"
+    },
+    {
+      "kind": "mac",
+      "key": "EIDS-HMAC-KEY-2026 (lab ključ — vidi secrets.h)",
+      "signed_input": "EVT=ACCEPT;MSG=ID=01;SEQ=15;TYPE=DATA;VALUE=25.4",
+      "output": "FE0D3208"
+    },
+    {
+      "kind": "mac",
+      "key": "EIDS-HMAC-KEY-2026 (lab ključ — vidi secrets.h)",
+      "signed_input": "EVT=REJECT;REASON=CRC;MSG=ID=01;SEQ=15;TYPE=DATA;VALUE=25.4",
+      "output": "A025D63A"
+    },
+    {
+      "kind": "sha256",
+      "input": "abc",
+      "output": "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"
+    }
+  ],
+
+  "api": {
+    "event_post": "POST /api/events",
+    "heartbeat_post": "POST /api/heartbeat",
+    "events_list": "GET /api/events?limit=&status=&reason=",
+    "stats": "GET /api/stats",
+    "websocket": "GET /ws -> {\"type\":\"event\",\"data\":{...Event...}}"
+  }
+}
