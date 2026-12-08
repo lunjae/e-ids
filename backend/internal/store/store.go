@@ -54,6 +54,42 @@ type Stats struct {
 	LastEventAt   *string        `json:"last_event_at"`
 }
 
+// Pragovi za GET /api/chain-status (docs/api.md §6).
+const (
+	// HeartbeatTimeoutS: gateway šalje heartbeat na ~10s (api.md §2), pa je
+	// 25s dovoljno za dva promašena slanja pre nego što se veza proglasi mrtvom.
+	HeartbeatTimeoutS = 25
+	// EventTimeoutS: događaji zavise od UART saobraćaja Arduino -> STM32 ->
+	// ESP32; 15s tišine znači da ta linija ne radi.
+	EventTimeoutS = 15
+)
+
+// Vrednosti polja u ChainStatus (docs/api.md §6).
+const (
+	StatusOK      = "ok"
+	StatusDown    = "down"
+	StatusSilent  = "silent"
+	StatusUnknown = "unknown"
+
+	BreakEsp32Net  = "esp32_net"
+	BreakStm32Link = "stm32_link"
+)
+
+// ChainStatus odgovor za GET /api/chain-status (docs/api.md §6).
+//
+// Računa se isključivo iz podataka koje backend već prima — poslednjeg
+// heartbeat-a (§2) i poslednjeg eventa bilo kojeg statusa (§1). Arduino i
+// STM32 se iz ovih podataka ne mogu razlikovati, pa su spojeni u jedan
+// čvor "stm32_link".
+type ChainStatus struct {
+	SchemaVersion int      `json:"schema_version"`
+	Esp32Net      string   `json:"esp32_net"`       // "ok" | "down"
+	Stm32Link     string   `json:"stm32_link"`      // "ok" | "silent" | "unknown"
+	FirstBreak    *string  `json:"first_break"`     // "esp32_net" | "stm32_link" | null
+	HeartbeatAgeS *float64 `json:"heartbeat_age_s"` // null = nikad nije stigao
+	EventAgeS     *float64 `json:"event_age_s"`     // null = nikad nije stigao
+}
+
 // Store je otvorena baza.
 type Store struct {
 	db *sql.DB
@@ -277,6 +313,92 @@ func (s *Store) InsertHeartbeat(ctx context.Context, uptimeS uint64, ip string, 
 		`INSERT INTO heartbeats (uptime_s, ip, free_heap, received_at) VALUES (?,?,?,?)`,
 		int64(uptimeS), ip, int64(freeHeap), time.Now().UTC().Format(time.RFC3339))
 	return err
+}
+
+// ChainStatus računa status lanca i prvi čvor koji puca (docs/api.md §6).
+//
+// Logika:
+//   - esp32_net:  "ok" ako je starost heartbeat-a < HeartbeatTimeoutS,
+//     inače "down" (vredno i kad heartbeat nikad nije stigao)
+//   - stm32_link: ocenjuje se SAMO kad je esp32_net "ok" — tad "ok" ako je
+//     starost eventa < EventTimeoutS, u suprotnom "silent"; kad je esp32_net
+//     "down", čvor se ne može oceniti i dobija "unknown"
+//   - first_break: prvi nizvodni čvor koji ne radi (esp32_net pre stm32_link),
+//     null kad lanac radi
+func (s *Store) ChainStatus(ctx context.Context) (ChainStatus, error) {
+	cs := ChainStatus{
+		SchemaVersion: 1,
+		Esp32Net:      StatusDown,
+		Stm32Link:     StatusUnknown,
+	}
+
+	hbAt, err := s.lastSeen(ctx, `SELECT MAX(received_at) FROM heartbeats`)
+	if err != nil {
+		return cs, fmt.Errorf("chain status heartbeat: %w", err)
+	}
+	evAt, err := s.lastSeen(ctx, `SELECT MAX(received_at) FROM events`)
+	if err != nil {
+		return cs, fmt.Errorf("chain status events: %w", err)
+	}
+
+	if hbAt != nil {
+		age := ageSeconds(*hbAt)
+		cs.HeartbeatAgeS = &age
+	}
+	if evAt != nil {
+		age := ageSeconds(*evAt)
+		cs.EventAgeS = &age
+	}
+
+	switch {
+	case cs.HeartbeatAgeS == nil || *cs.HeartbeatAgeS >= HeartbeatTimeoutS:
+		// ESP32 ne javlja -> čvor nizvodno se ne može oceniti.
+		cs.Esp32Net = StatusDown
+		cs.Stm32Link = StatusUnknown
+	default:
+		cs.Esp32Net = StatusOK
+		if cs.EventAgeS == nil || *cs.EventAgeS >= EventTimeoutS {
+			cs.Stm32Link = StatusSilent
+		} else {
+			cs.Stm32Link = StatusOK
+		}
+	}
+
+	switch {
+	case cs.Esp32Net == StatusDown:
+		b := BreakEsp32Net
+		cs.FirstBreak = &b
+	case cs.Stm32Link == StatusSilent:
+		b := BreakStm32Link
+		cs.FirstBreak = &b
+	}
+	return cs, nil
+}
+
+// lastSeen parsira MAX(received_at) iz zadatog upita; nil ako nema redova.
+func (s *Store) lastSeen(ctx context.Context, query string) (*time.Time, error) {
+	var raw sql.NullString
+	if err := s.db.QueryRowContext(ctx, query).Scan(&raw); err != nil {
+		return nil, err
+	}
+	if !raw.Valid {
+		return nil, nil
+	}
+	t, err := time.Parse(time.RFC3339, raw.String)
+	if err != nil {
+		return nil, fmt.Errorf("parse received_at %q: %w", raw.String, err)
+	}
+	return &t, nil
+}
+
+// ageSeconds pretvara trenutak u starost u sekundama (nikad negativna,
+// upitno vreme je uvek u prošlosti osim ako se pomeri sat).
+func ageSeconds(t time.Time) float64 {
+	age := time.Since(t).Seconds()
+	if age < 0 {
+		return 0
+	}
+	return age
 }
 
 func filterSQL(f Filter) (string, []any) {

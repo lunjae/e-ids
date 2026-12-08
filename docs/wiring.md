@@ -1,12 +1,14 @@
+clewar
 # Veze, naponi i napajanje
 
 ## Programiranje ploča
 
-| Ploča | Kako se programira | Napomena |
-|---|---|---|
-| Arduino Uno | USB kabl | komunikacija preko hardverskog Serial-a (TX = pin 1), ne SoftwareSerial |
-| STM32F100RBT6B | mini-USB (ugrađeni ST-LINK/V1) | V1 je star, na Windowsu pravi probleme, na Archu radi sa `st-flash` |
-| ESP32-ETH01 (WT32-ETH01) | FTDI/YP-05 adapter (3.3V) | nema USB; TX→IO3, RX→IO1, GND→GND, IO0 na GND dok flešuješ |
+| Ploča                    | Kako se programira             | Napomena                                                                |
+| ------------------------ | ------------------------------ | ----------------------------------------------------------------------- |
+| Arduino Uno              | USB kabl                       | komunikacija preko hardverskog Serial-a (TX = pin 1), ne SoftwareSerial |
+| STM32F100RBT6B           | mini-USB (ugrađeni ST-LINK/V1) | V1 je star, na Windowsu pravi probleme, na Archu radi sa `st-flash`     |
+| ESP32-ETH01 (WT32-ETH01) | FTDI/YP-05 adapter (3.3V)      | nema USB; TX→IO3, RX→IO1, GND→GND, IO0 na GND dok flešuješ              |
+|                          |                                |                                                                         |
 
 ## Zajednički GND
 

@@ -22,10 +22,11 @@ func NewServer(st *store.Store, hub *Hub) *Server {
 	return &Server{store: st, hub: hub}
 }
 
-// Register upisuje REST i WS rute na mux (docs/api.md §3-5).
+// Register upisuje REST i WS rute na mux (docs/api.md §3-6).
 func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/events", s.Events)
 	mux.HandleFunc("GET /api/stats", s.Stats)
+	mux.HandleFunc("GET /api/chain-status", s.ChainStatus)
 	mux.HandleFunc("GET /ws", s.hub.ServeWS)
 }
 
@@ -85,6 +86,18 @@ func (s *Server) Stats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, st)
+}
+
+// ChainStatus: GET /api/chain-status (docs/api.md §6).
+// Status lanca i prvi čvor koji puca, samo iz podataka koje backend već ima.
+func (s *Server) ChainStatus(w http.ResponseWriter, r *http.Request) {
+	cs, err := s.store.ChainStatus(r.Context())
+	if err != nil {
+		log.Printf("api: chain status: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "storage error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, cs)
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
