@@ -35,3 +35,14 @@ export async function fetchEvents({ limit = 50, status = '', reason = '' } = {})
 export async function fetchStats() {
   return getJSON('/api/stats');
 }
+
+/**
+ * GET /api/chain-status — status lanca i prvi čvor koji puca
+ * (docs/api.md §6). Poll-uje se na ~2s.
+ * @returns {Promise<{esp32_net: string, stm32_link: string,
+ *   first_break: string|null, heartbeat_age_s: number|null,
+ *   event_age_s: number|null}>}
+ */
+export async function fetchChainStatus() {
+  return getJSON('/api/chain-status');
+}

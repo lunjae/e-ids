@@ -6,6 +6,7 @@
 //   POST /api/heartbeat  — heartbeat od gateway-a
 //   GET  /api/events     — lista sa filterima
 //   GET  /api/stats      — accepted / rejected / spoofed / by_reason
+//   GET  /api/chain-status — status lanca i prvi čvor koji puca
 //   GET  /ws             — WebSocket push {"type":"event","data":{...}}
 package main
 

@@ -8,18 +8,18 @@ Arduino Uno ──UART──▶ STM32F100xB ──UART──▶ ESP32 (WT32-ETH0
  (napadač)            (detektor)             (gateway)                        (SQLite)
 ```
 
-| Komponenta | Putanja | Uloga |
-|---|---|---|
-| Dokumentacija | `docs/` | PROJECT, protocol, api, wiring, test-plan |
-| Arduino napadač | `firmware/arduino-attacker/attacker/attacker.ino` | validne / replay / bad-CRC / flood poruke |
-| STM32 detektor | `firmware/stm32-detector/` | CRC-16, SEQ/replay, rate limit, HMAC potpis |
-| ESP32 gateway | `firmware/esp32-gateway/` | MAC + SEQ provera, HTTP POST Event JSON-a |
-| Go backend | `backend/` | prijem, SQLite, druga HMAC provera, REST + WebSocket |
-| React frontend | `frontend/` | EventLog, StatsPanel, AttackChart |
-| Protokol | `shared/protocol/` | mašinski čitljiv ugovor + JSON Schema + vektori |
-| Referenca | `tools/crc16_hmac_ref.py` | CRC16 + skraćeni HMAC (izvor istine) |
-| Pentest | `scripts/pentest/` | uart_inject, http_fuzz, slowloris |
-| Evaluacija | `scripts/eval/run_attack_suite.py` | detection rate, FPR/FNR, latencija, slojevi |
+| Komponenta      | Putanja                                           | Uloga                                                |
+| --------------- | ------------------------------------------------- | ---------------------------------------------------- |
+| Dokumentacija   | `docs/`                                           | PROJECT, protocol, api, wiring, test-plan            |
+| Arduino napadač | `firmware/arduino-attacker/attacker/attacker.ino` | validne / replay / bad-CRC / flood poruke            |
+| STM32 detektor  | `firmware/stm32-detector/`                        | CRC-16, SEQ/replay, rate limit, HMAC potpis          |
+| ESP32 gateway   | `firmware/esp32-gateway/`                         | MAC + SEQ provera, HTTP POST Event JSON-a            |
+| Go backend      | `backend/`                                        | prijem, SQLite, druga HMAC provera, REST + WebSocket |
+| React frontend  | `frontend/`                                       | EventLog, StatsPanel, AttackChart                    |
+| Protokol        | `shared/protocol/`                                | mašinski čitljiv ugovor + JSON Schema + vektori      |
+| Referenca       | `tools/crc16_hmac_ref.py`                         | CRC16 + skraćeni HMAC (izvor istine)                 |
+| Pentest         | `scripts/pentest/`                                | uart_inject, http_fuzz, slowloris                    |
+| Evaluacija      | `scripts/eval/run_attack_suite.py`                | detection rate, FPR/FNR, latencija, slojevi          |
 
 ## Brzi start
 

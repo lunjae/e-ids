@@ -9,6 +9,7 @@
 | 3 | Lista događaja | React → Go | HTTP GET `/api/events` | učitavanje/paginacija |
 | 4 | Statistika | React → Go | HTTP GET `/api/stats` | učitavanje/periodični refresh |
 | 5 | Live push | Go → React | WebSocket `/ws` | odmah po novom eventu |
+| 6 | Status lanca | React → Go | HTTP GET `/api/chain-status` | periodični refresh (~2 s) |
 
 Svaka poruka nosi `"schema_version": 1` — menja se samo uz dogovor, stari
 i novi klijenti moraju moći da koegzistiraju.
@@ -100,6 +101,41 @@ pentest deo projekta (koliko puta je neko pokušao da zaobiđe STM32).
 
 Dodatni tipovi mogu se dodati kasnije (`"type": "stats_update"`) bez
 lomljenja postojećih klijenata — React ignoriše nepoznate `type` vrednosti.
+
+## 6. Status lanca — `GET /api/chain-status`
+
+Dijagnostika „gde prvo puca" — računa se **isključivo iz podataka koje
+backend već prima** (§1 eventi, §2 heartbeat), bez izmena firmvera i
+protokola. Pragovi su konstante u `internal/store` (`HeartbeatTimeoutS`,
+`EventTimeoutS`).
+
+```json
+{
+  "schema_version": 1,
+  "esp32_net": "ok",
+  "stm32_link": "ok",
+  "first_break": null,
+  "heartbeat_age_s": 3.2,
+  "event_age_s": 1.7
+}
+```
+
+- `esp32_net`: `"ok"` ako je poslednji heartbeat mlađi od 25 s, inače
+  `"down"` — vredno i kad heartbeat nikad nije stigao
+- `stm32_link`: `"ok"` ako je poslednji event mlađi od 15 s, `"silent"` ako
+  je stariji ili ga nema. Ocenuje se **samo kad je `esp32_net` `"ok"`**; kad
+  je `"down"`, čvor se ne može oceniti i dobija `"unknown"`
+- `first_break`: `"esp32_net" | "stm32_link" | null` — prvi nizvodni čvor
+  koji ne radi, `null` kad lanac radi
+- `heartbeat_age_s` / `event_age_s`: starost u sekundama, `null` = nikad
+  nije stiglo
+
+Arduino i STM32 se iz ovih podataka ne mogu razlikovati — spajaju se u jedan
+čvor `stm32_link` (Arduino/STM32 (UART)).
+
+**Granica interpretacije:** ako ESP32 ne može da dođe do backenda, backend
+vidi samo da heartbeat ne stiže. Uzrok (mreža, napajanje, firmver) se iz
+ovih podataka ne može razlikovati.
 
 ## Globalna pravila
 

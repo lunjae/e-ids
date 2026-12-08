@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
-import { fetchEvents, fetchStats } from './api/client.js';
+import { fetchChainStatus, fetchEvents, fetchStats } from './api/client.js';
 import { connectEvents } from './api/ws.js';
 import EventLog from './components/EventLog.jsx';
 import StatsPanel from './components/StatsPanel.jsx';
 import AttackChart from './components/AttackChart.jsx';
+import ChainStatus from './components/ChainStatus.jsx';
 
 const DEFAULT_FILTERS = { limit: 50, status: '', reason: '' };
+const CHAIN_POLL_MS = 2000;
 
 function matches(ev, filters) {
   if (filters.status && ev.status !== filters.status) return false;
@@ -21,6 +23,8 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [wsStatus, setWsStatus] = useState('connecting');
+  const [chain, setChain] = useState(null);
+  const [chainError, setChainError] = useState('');
 
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
@@ -46,6 +50,17 @@ export default function App() {
     }
   }, []);
 
+  // status lanca: osvežava se na 2s (docs/api.md §6)
+  const loadChain = useCallback(async () => {
+    try {
+      setChain(await fetchChainStatus());
+      setChainError('');
+    } catch (e) {
+      setChain(null);
+      setChainError(e.message);
+    }
+  }, []);
+
   // početno učitavanje + periodični refresh statistike (docs/api.md §4)
   useEffect(() => {
     loadEvents(DEFAULT_FILTERS);
@@ -53,6 +68,12 @@ export default function App() {
     const id = setInterval(loadStats, 5000);
     return () => clearInterval(id);
   }, [loadEvents, loadStats]);
+
+  useEffect(() => {
+    loadChain();
+    const id = setInterval(loadChain, CHAIN_POLL_MS);
+    return () => clearInterval(id);
+  }, [loadChain]);
 
   // promena filtera -> ponovno čitanje
   useEffect(() => {
@@ -100,6 +121,8 @@ export default function App() {
           Arduino → STM32 → ESP32 → Go → React · {events.length} događaja učitano
         </span>
       </header>
+
+      <ChainStatus status={chain} error={chainError} />
 
       <div className="grid">
         <StatsPanel stats={stats} />
